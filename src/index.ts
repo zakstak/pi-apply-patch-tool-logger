@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentToolResult } from "@mariozechner/pi-agent-core";
 import type { Model } from "@mariozechner/pi-ai";
@@ -23,6 +23,21 @@ type PatchChunk = {
 
 type BaselineState = {
 	nonGptToolNames: string[];
+};
+
+type ToolLogRecord = {
+	timestamp: string;
+	cwd: string;
+	sessionFile?: string;
+	phase: "tool_execution_start" | "tool_result" | "tool_execution_end";
+	toolCallId: string;
+	toolName: string;
+	input?: unknown;
+	args?: unknown;
+	content?: unknown;
+	details?: unknown;
+	result?: unknown;
+	isError?: boolean;
 };
 
 export type FreeformToolFormat = {
@@ -91,6 +106,31 @@ export function isOpenAIGptModel(model: Pick<Model<string>, "provider" | "id"> |
 
 function normalizePatchText(patchText: string): string {
 	return patchText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
+function getToolLogPath(cwd: string): string {
+	const configuredPath = process.env.PI_TOOL_CALL_LOG_PATH;
+	if (configuredPath && configuredPath.trim().length > 0) {
+		return path.isAbsolute(configuredPath) ? configuredPath : path.resolve(cwd, configuredPath);
+	}
+	return path.join(cwd, ".pi", "tool-calls.jsonl");
+}
+
+function toJsonSafe(value: unknown): unknown {
+	if (value instanceof Error) {
+		return {
+			name: value.name,
+			message: value.message,
+			stack: value.stack,
+		};
+	}
+	return value;
+}
+
+async function appendToolLog(cwd: string, record: ToolLogRecord): Promise<void> {
+	const logPath = getToolLogPath(cwd);
+	await mkdir(path.dirname(logPath), { recursive: true });
+	await appendFile(logPath, `${JSON.stringify(record, (_key, value: unknown) => toJsonSafe(value))}\n`, "utf-8");
 }
 
 function stripHeredoc(input: string): string {
@@ -237,6 +277,10 @@ function replaceChunk(
 		content: content.slice(0, foundAt) + newBlock + content.slice(foundAt + oldBlock.length),
 		nextSearchStart: foundAt + newBlock.length,
 	};
+}
+
+function getSessionFile(ctx: { sessionManager?: { getSessionFile?: () => string | undefined } }): string | undefined {
+	return ctx.sessionManager?.getSessionFile?.();
 }
 
 async function applyParsedPatch(cwd: string, hunks: ParsedPatch[]): Promise<string[]> {
@@ -400,6 +444,46 @@ export function registerApplyPatchExtension(pi: ApplyPatchExtensionAPI): void {
 
 	pi.on("model_select", async (event) => {
 		syncToolset(pi, event.model, state);
+	});
+
+	pi.on("tool_execution_start", async (event, ctx) => {
+		await appendToolLog(ctx.cwd, {
+			timestamp: new Date().toISOString(),
+			cwd: ctx.cwd,
+			sessionFile: getSessionFile(ctx),
+			phase: "tool_execution_start",
+			toolCallId: event.toolCallId,
+			toolName: event.toolName,
+			args: event.args,
+		});
+	});
+
+	pi.on("tool_result", async (event, ctx) => {
+		await appendToolLog(ctx.cwd, {
+			timestamp: new Date().toISOString(),
+			cwd: ctx.cwd,
+			sessionFile: getSessionFile(ctx),
+			phase: "tool_result",
+			toolCallId: event.toolCallId,
+			toolName: event.toolName,
+			input: event.input,
+			content: event.content,
+			details: event.details,
+			isError: event.isError,
+		});
+	});
+
+	pi.on("tool_execution_end", async (event, ctx) => {
+		await appendToolLog(ctx.cwd, {
+			timestamp: new Date().toISOString(),
+			cwd: ctx.cwd,
+			sessionFile: getSessionFile(ctx),
+			phase: "tool_execution_end",
+			toolCallId: event.toolCallId,
+			toolName: event.toolName,
+			result: event.result,
+			isError: event.isError,
+		});
 	});
 }
 

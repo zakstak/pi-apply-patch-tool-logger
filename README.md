@@ -1,6 +1,6 @@
-# pi-apply-patch
+# pi-apply-patch-tool-logger
 
-Codex-style `apply_patch` tool extension for the [pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent). It registers a freeform grammar patch tool for OpenAI GPT-family models and swaps out `write` / `edit` while those models are active.
+Codex-style `apply_patch` tool extension for the [pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent), plus JSONL telemetry for all tool executions. It registers a freeform grammar patch tool for OpenAI GPT-family models, swaps out `write` / `edit` while those models are active, and records tool-call starts/results/ends for offline analysis.
 
 ## Behavior
 
@@ -12,7 +12,25 @@ The extension registers one LLM-callable tool: `apply_patch`. The tool accepts C
 | Non-GPT model active | restores the original `write` and `edit` toolset |
 | Raw freeform patch input | accepted and applied |
 | JSON `{ "input": "..." }` patch input | accepted and applied |
-| Absolute or parent-escaping path | rejected |
+| Absolute path inside workspace | accepted and applied |
+| Parent-escaping path | rejected |
+| Tool executions | logged as JSONL to `.pi/tool-calls.jsonl` by default |
+
+## Telemetry
+
+The extension logs tool lifecycle data to JSONL so failures can be analyzed later. By default logs are appended to:
+
+```text
+.pi/tool-calls.jsonl
+```
+
+Set `PI_TOOL_CALL_LOG_PATH` to override the path. Relative paths are resolved against the current workspace.
+
+Each record includes the timestamp, cwd, session file when available, phase, tool call id, tool name, and the event payload available at that phase:
+
+- `tool_execution_start`: `args`
+- `tool_result`: `input`, `content`, `details`, `isError`
+- `tool_execution_end`: `result`, `isError`
 
 ## Tool
 
@@ -39,18 +57,15 @@ The OpenAI Responses API receives this as a custom freeform grammar tool, not as
 The package targets the [`pi`](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) coding agent. Pi loads extensions from `~/.pi/agent/extensions/`, project `.pi/extensions/`, or via the `--extension` / `-e` CLI flag.
 
 ```bash
-# 1. From npm (once published)
-pi install npm:@code-yeongyu/pi-apply-patch
+# 1. From git
+pi install git:github.com/zakstak/pi-apply-patch-tool-logger
 
-# 2. From git
-pi install git:github.com/code-yeongyu/pi-apply-patch
+# 2. Manual placement
+git clone https://github.com/zakstak/pi-apply-patch-tool-logger ~/.pi/agent/extensions/pi-apply-patch-tool-logger
+cd ~/.pi/agent/extensions/pi-apply-patch-tool-logger && npm install
 
-# 3. Manual placement
-git clone https://github.com/code-yeongyu/pi-apply-patch ~/.pi/agent/extensions/pi-apply-patch
-cd ~/.pi/agent/extensions/pi-apply-patch && npm install
-
-# 4. Dev / one-shot test
-pi -e /path/to/pi-apply-patch/src/index.ts
+# 3. Dev / one-shot test
+pi -e /path/to/pi-apply-patch-tool-logger/src/index.ts
 ```
 
 After installation, restart pi or run `/reload` inside an interactive session.

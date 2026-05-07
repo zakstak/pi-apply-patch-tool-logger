@@ -1,16 +1,16 @@
 {
-	"name": "pi-apply-patch",
+	"name": "pi-apply-patch-tool-logger",
 	"version": "0.1.0",
-	"description": "Codex-style apply_patch tool extension for the pi coding agent. Registers a freeform grammar patch tool for OpenAI GPT models and applies patches safely inside the workspace.",
+	"description": "Codex-style apply_patch tool extension for the pi coding agent with JSONL tool-call telemetry.",
 	"type": "module",
 	"license": "MIT",
-	"homepage": "https://github.com/code-yeongyu/pi-apply-patch",
+	"homepage": "https://github.com/zakstak/pi-apply-patch-tool-logger",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/code-yeongyu/pi-apply-patch.git"
+		"url": "git+https://github.com/zakstak/pi-apply-patch-tool-logger.git"
 	},
 	"bugs": {
-		"url": "https://github.com/code-yeongyu/pi-apply-patch/issues"
+		"url": "https://github.com/zakstak/pi-apply-patch-tool-logger/issues"
 	},
 	"keywords": [
 		"pi",
